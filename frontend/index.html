@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MarkConvert — Any Doc to Markdown</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0a0e0d;
+    --panel: #101614;
+    --panel-2: #0d1211;
+    --border: #1e2b26;
+    --border-hover: #2c4238;
+    --green: #39d97a;
+    --green-dim: #1f7a4a;
+    --amber: #e8a33d;
+    --text: #e7f0ea;
+    --text-dim: #7c9188;
+    --text-faint: #4a5b53;
+    --red: #e8595d;
+    --radius: 10px;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Space Grotesk', sans-serif;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background: var(--bg);
+    background-image:
+      radial-gradient(circle at 15% 10%, rgba(57,217,122,0.05), transparent 40%),
+      radial-gradient(circle at 85% 90%, rgba(232,163,61,0.04), transparent 40%);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    padding: 32px 20px 60px;
+  }
+  .wrap{ max-width: 1180px; margin: 0 auto; }
+
+  /* header */
+  header{ display:flex; align-items:center; justify-content:space-between; margin-bottom: 40px; flex-wrap:wrap; gap:16px;}
+  .brand{ display:flex; align-items:center; gap:12px; }
+  .brand-mark{
+    width:38px; height:38px; border-radius:8px;
+    background: linear-gradient(135deg, var(--green), var(--green-dim));
+    display:flex; align-items:center; justify-content:center;
+    font-family: var(--mono); font-weight:700; color:#04120a; font-size:16px;
+    box-shadow: 0 0 24px rgba(57,217,122,0.25);
+  }
+  .brand-text h1{ font-size:19px; font-weight:600; letter-spacing:-0.01em; }
+  .brand-text span{ font-family:var(--mono); font-size:11px; color:var(--text-dim); letter-spacing:0.04em; }
+  .pipeline-tag{
+    font-family: var(--mono); font-size:11px; color:var(--text-dim);
+    border:1px solid var(--border); padding:6px 12px; border-radius:999px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .pipeline-tag b{ color: var(--green); font-weight:600; }
+  .dot{ width:6px; height:6px; border-radius:50%; background: var(--green); box-shadow:0 0 6px var(--green); animation: pulse 2s infinite; }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+
+  /* format badges */
+  .formats{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom: 28px; }
+  .fmt{
+    font-family: var(--mono); font-size:11px; padding:5px 10px; border-radius:6px;
+    border:1px solid var(--border); color: var(--text-dim); background: var(--panel-2);
+  }
+
+  /* main grid */
+  .grid{ display:grid; grid-template-columns: 1fr 1fr; gap:20px; align-items:stretch; }
+  @media (max-width: 880px){ .grid{ grid-template-columns: 1fr; } }
+
+  .panel{
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    display:flex; flex-direction:column;
+    min-height: 460px;
+    overflow:hidden;
+  }
+  .panel-head{
+    padding: 14px 18px; border-bottom:1px solid var(--border);
+    display:flex; align-items:center; justify-content:space-between;
+    font-family: var(--mono); font-size:12px; color: var(--text-dim); letter-spacing:0.03em;
+  }
+  .panel-head .traffic{ display:flex; gap:6px; }
+  .traffic span{ width:8px; height:8px; border-radius:50%; background: var(--border-hover); }
+
+  /* dropzone */
+  #dropzone{
+    flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; padding: 30px; cursor:pointer; transition: background 0.2s, border-color 0.2s;
+    border: 1.5px dashed transparent;
+    margin: 14px;
+    border-radius: 8px;
+  }
+  #dropzone.drag{ border-color: var(--green); background: rgba(57,217,122,0.05); }
+  #dropzone .icon{
+    width:56px; height:56px; border-radius:12px; margin-bottom:18px;
+    background: var(--panel-2); border:1px solid var(--border);
+    display:flex; align-items:center; justify-content:center; font-size:22px;
+  }
+  #dropzone h3{ font-size:16px; font-weight:600; margin-bottom:6px; }
+  #dropzone p{ font-size:13px; color: var(--text-dim); margin-bottom:18px; }
+  #dropzone .browse-btn{
+    font-family: var(--mono); font-size:12px; color: var(--green);
+    border:1px solid var(--green-dim); padding:8px 16px; border-radius:6px;
+    background: rgba(57,217,122,0.06);
+  }
+  #dropzone .hint{ margin-top:16px; font-family:var(--mono); font-size:10.5px; color:var(--text-faint); }
+  #fileInput{ display:none; }
+
+  /* file selected state */
+  #fileInfo{ display:none; flex:1; flex-direction:column; padding:20px; }
+  #fileInfo.active{ display:flex; }
+  .file-row{
+    display:flex; align-items:center; gap:12px; padding:12px; background:var(--panel-2);
+    border:1px solid var(--border); border-radius:8px; margin-bottom:16px;
+  }
+  .file-row .ficon{ font-size:20px; }
+  .file-row .fmeta{ flex:1; overflow:hidden; }
+  .file-row .fname{ font-size:13px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .file-row .fsize{ font-family:var(--mono); font-size:11px; color:var(--text-dim); }
+  .file-row .fremove{ cursor:pointer; color:var(--text-faint); font-family:var(--mono); font-size:16px; padding:4px 8px; }
+  .file-row .fremove:hover{ color: var(--red); }
+
+  .convert-btn{
+    font-family: var(--sans); font-weight:600; font-size:14px; color:#04120a;
+    background: linear-gradient(135deg, var(--green), #2ec46e);
+    border:none; padding:13px 20px; border-radius:8px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .convert-btn:hover{ transform: translateY(-1px); box-shadow: 0 6px 20px rgba(57,217,122,0.25); }
+  .convert-btn:disabled{ opacity:0.5; cursor:not-allowed; transform:none; box-shadow:none; }
+
+  /* trace log */
+  #trace{ margin-top:16px; font-family:var(--mono); font-size:11.5px; color:var(--text-faint); flex:1; }
+  #trace .line{ display:flex; gap:8px; padding:3px 0; opacity:0; transform: translateY(4px); animation: fadeIn 0.35s forwards; }
+  #trace .line .t{ color: var(--text-faint); }
+  #trace .line.ok .t{ color: var(--green); }
+  #trace .line.ok::before{ content:'✓'; color: var(--green); }
+  #trace .line.pending::before{ content:'○'; color: var(--text-faint); }
+  #trace .line.err::before{ content:'✕'; color: var(--red); }
+  @keyframes fadeIn{ to{ opacity:1; transform:none; } }
+
+  /* output panel */
+  #outputBody{ flex:1; display:flex; flex-direction:column; overflow:hidden; }
+  #emptyOutput{ flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; color:var(--text-faint); font-family:var(--mono); font-size:12.5px; text-align:center; padding: 30px; }
+  #emptyOutput .icon{ font-size:26px; margin-bottom:12px; opacity:0.6; }
+  #mdOutput{
+    display:none; flex:1; overflow-y:auto; padding: 18px; font-family: var(--mono);
+    font-size: 12.5px; line-height:1.65; white-space:pre-wrap; word-break:break-word;
+    color: var(--text);
+  }
+  #mdOutput.active{ display:block; }
+  .stats-bar{
+    display:none; padding:10px 18px; border-top:1px solid var(--border);
+    font-family:var(--mono); font-size:11px; color:var(--text-dim);
+    align-items:center; justify-content:space-between;
+  }
+  .stats-bar.active{ display:flex; }
+  .actions{ display:flex; gap:8px; }
+  .action-btn{
+    font-family:var(--mono); font-size:11px; color:var(--text); background:var(--panel-2);
+    border:1px solid var(--border); padding:6px 12px; border-radius:6px; cursor:pointer;
+    display:flex; align-items:center; gap:6px; transition: border-color 0.15s;
+  }
+  .action-btn:hover{ border-color: var(--green-dim); color: var(--green); }
+
+  .error-box{
+    display:none; margin: 14px; padding:14px; border-radius:8px;
+    background: rgba(232,89,93,0.08); border:1px solid rgba(232,89,93,0.3);
+    color: var(--red); font-family: var(--mono); font-size:12px; line-height:1.5;
+  }
+  .error-box.active{ display:block; }
+
+  footer{ margin-top: 34px; text-align:center; font-family:var(--mono); font-size:11px; color:var(--text-faint); }
+  footer a{ color: var(--text-dim); }
+
+  /* AI panel */
+  .ai-tab{
+    font-family: var(--mono); font-size:11.5px; color:var(--text-dim); background:var(--panel-2);
+    border:1px solid var(--border); padding:7px 13px; border-radius:6px; cursor:pointer;
+    transition: all 0.15s;
+  }
+  .ai-tab:hover{ border-color: var(--border-hover); color:var(--text); }
+  .ai-tab.active{ background: rgba(57,217,122,0.1); border-color: var(--green-dim); color: var(--green); }
+
+  .ai-summary-text, .ai-notes-text{ font-size:13.5px; line-height:1.75; white-space:pre-wrap; }
+  .ai-notes-text{ font-family: var(--mono); font-size:12.5px; }
+
+  .ai-list{ list-style:none; display:flex; flex-direction:column; gap:10px; }
+  .ai-list li{
+    padding:12px 14px; background:var(--panel-2); border:1px solid var(--border);
+    border-radius:8px; font-size:13px; line-height:1.5; display:flex; gap:10px;
+  }
+  .ai-list li .num{ font-family:var(--mono); color:var(--green); font-weight:600; flex-shrink:0; }
+
+  .flash-grid{ display:grid; grid-template-columns: repeat(auto-fill, minmax(220px,1fr)); gap:12px; }
+  .flashcard{
+    background: var(--panel-2); border:1px solid var(--border); border-radius:10px;
+    padding:16px; cursor:pointer; min-height:110px; display:flex; align-items:center; justify-content:center;
+    text-align:center; transition: border-color 0.2s; position:relative;
+  }
+  .flashcard:hover{ border-color: var(--green-dim); }
+  .flashcard .face{ font-size:13px; line-height:1.5; }
+  .flashcard .tag{ position:absolute; top:8px; left:10px; font-family:var(--mono); font-size:9px; color:var(--text-faint); letter-spacing:0.05em; }
+  .flashcard.flipped .face{ color: var(--green); }
+
+  .mcq-item{ margin-bottom:18px; padding:14px; background:var(--panel-2); border:1px solid var(--border); border-radius:8px; }
+  .mcq-q{ font-size:13.5px; font-weight:600; margin-bottom:10px; }
+  .mcq-opt{
+    font-size:12.5px; padding:9px 12px; border:1px solid var(--border); border-radius:6px;
+    margin-bottom:6px; cursor:pointer; transition: all 0.15s;
+  }
+  .mcq-opt:hover{ border-color: var(--border-hover); }
+  .mcq-opt.correct{ border-color: var(--green); background: rgba(57,217,122,0.08); color: var(--green); }
+  .mcq-opt.wrong{ border-color: var(--red); background: rgba(232,89,93,0.08); color: var(--red); }
+  .ai-note-tag{ font-family:var(--mono); font-size:10px; color:var(--text-faint); margin-bottom:10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="brand-mark">MD</div>
+      <div class="brand-text">
+        <h1>MarkConvert</h1>
+        <span>DOCUMENT → MARKDOWN PIPELINE</span>
+      </div>
+    </div>
+    <div class="pipeline-tag"><span class="dot"></span> engine: <b>MarkItDown</b> · local backend</div>
+  </header>
+
+  <div class="formats">
+    <span class="fmt">.pdf</span><span class="fmt">.docx</span><span class="fmt">.pptx</span>
+    <span class="fmt">.xlsx</span><span class="fmt">.csv</span><span class="fmt">.html</span>
+    <span class="fmt">.jpg / .png</span><span class="fmt">.json</span><span class="fmt">.zip</span>
+  </div>
+
+  <div class="grid" id="mainGrid">
+
+    <!-- LEFT: INPUT -->
+    <div class="panel">
+      <div class="panel-head">
+        <span>01 · SOURCE</span>
+        <div class="traffic"><span></span><span></span><span></span></div>
+      </div>
+
+      <div id="dropzone">
+        <div class="icon">📄</div>
+        <h3>Drop your file here</h3>
+        <p>or click to browse from your device</p>
+        <div class="browse-btn">Select file</div>
+        <div class="hint">max 25MB · PDF, Word, PowerPoint, Excel, images & more</div>
+      </div>
+      <input type="file" id="fileInput" accept=".pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.csv,.txt,.html,.htm,.json,.xml,.jpg,.jpeg,.png,.gif,.bmp,.webp,.mp3,.wav,.zip">
+
+      <div id="fileInfo">
+        <div class="file-row">
+          <div class="ficon" id="fileIcon">📄</div>
+          <div class="fmeta">
+            <div class="fname" id="fname">—</div>
+            <div class="fsize" id="fsize">—</div>
+          </div>
+          <div class="fremove" id="fremove">✕</div>
+        </div>
+        <button class="convert-btn" id="convertBtn">⚡ Convert to Markdown</button>
+        <div id="trace"></div>
+      </div>
+
+      <div class="error-box" id="errorBox"></div>
+    </div>
+
+    <!-- RIGHT: OUTPUT -->
+    <div class="panel">
+      <div class="panel-head">
+        <span>02 · MARKDOWN OUTPUT</span>
+        <div class="traffic"><span></span><span></span><span></span></div>
+      </div>
+      <div id="outputBody">
+        <div id="emptyOutput">
+          <div class="icon">⌁</div>
+          <div>Converted markdown will render here</div>
+        </div>
+        <pre id="mdOutput"></pre>
+      </div>
+      <div class="stats-bar" id="statsBar">
+        <span id="statsText">—</span>
+        <div class="actions">
+          <button class="action-btn" id="copyBtn">📋 Copy</button>
+          <button class="action-btn" id="downloadBtn">⬇ Download .md</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- LEVEL 3: AI STUDY TOOLS -->
+  <div class="panel" id="aiPanel" style="margin-top:20px; display:none;">
+    <div class="panel-head">
+      <span>03 · AI STUDY TOOLS</span>
+      <div class="traffic"><span></span><span></span><span></span></div>
+    </div>
+
+    <div style="padding:16px 18px 6px; display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="ai-tab active" data-mode="summary">📝 Summary</button>
+      <button class="ai-tab" data-mode="questions">❓ Important Questions</button>
+      <button class="ai-tab" data-mode="flashcards">🎴 Flashcards</button>
+      <button class="ai-tab" data-mode="mcq">✅ MCQ</button>
+      <button class="ai-tab" data-mode="notes">📚 Study Notes</button>
+    </div>
+
+    <div id="aiBody" style="padding: 18px; min-height:120px;">
+      <div id="aiEmpty" style="font-family:var(--mono); font-size:12.5px; color:var(--text-faint); text-align:center; padding:24px;">
+        একটা tab বেছে "Generate" চাপো — AI তোমার document থেকে study material বানিয়ে দেবে।
+      </div>
+      <div id="aiResult" style="display:none;"></div>
+    </div>
+
+    <div style="padding:0 18px 18px;">
+      <button class="convert-btn" id="aiGenerateBtn" style="width:100%;">✨ Generate</button>
+      <div id="aiError" class="error-box" style="margin:14px 0 0;"></div>
+    </div>
+  </div>
+
+  <footer>
+    Backend: <a href="#">FastAPI + MarkItDown</a> running on <span id="apiUrlLabel">http://localhost:8000</span> · built by Istiak
+  </footer>
+</div>
+
+<script>
+// Change this to your deployed backend URL after deploying to Render/Railway/etc.
+// You can also override it per-visit with a ?api=https://your-backend.onrender.com query param.
+const DEFAULT_API_URL = "http://localhost:8000";
+const API_URL = new URLSearchParams(window.location.search).get('api') || DEFAULT_API_URL;
+document.getElementById('apiUrlLabel').textContent = API_URL;
+
+const dropzone   = document.getElementById('dropzone');
+const fileInput  = document.getElementById('fileInput');
+const fileInfo   = document.getElementById('fileInfo');
+const fname      = document.getElementById('fname');
+const fsize      = document.getElementById('fsize');
+const fileIcon   = document.getElementById('fileIcon');
+const fremove    = document.getElementById('fremove');
+const convertBtn = document.getElementById('convertBtn');
+const trace      = document.getElementById('trace');
+const errorBox   = document.getElementById('errorBox');
+
+const emptyOutput = document.getElementById('emptyOutput');
+const mdOutput     = document.getElementById('mdOutput');
+const statsBar     = document.getElementById('statsBar');
+const statsText    = document.getElementById('statsText');
+const copyBtn      = document.getElementById('copyBtn');
+const downloadBtn  = document.getElementById('downloadBtn');
+
+let currentFile = null;
+let currentMarkdown = "";
+
+const ICONS = {
+  pdf:'📕', docx:'📘', doc:'📘', pptx:'📙', ppt:'📙', xlsx:'📗', xls:'📗',
+  csv:'📊', txt:'📄', html:'🌐', htm:'🌐', json:'🧩', xml:'🧩',
+  jpg:'🖼️', jpeg:'🖼️', png:'🖼️', gif:'🖼️', bmp:'🖼️', webp:'🖼️',
+  mp3:'🎵', wav:'🎵', zip:'🗜️'
+};
+
+function fmtSize(bytes){
+  if(bytes < 1024) return bytes + ' B';
+  if(bytes < 1024*1024) return (bytes/1024).toFixed(1) + ' KB';
+  return (bytes/(1024*1024)).toFixed(2) + ' MB';
+}
+
+function selectFile(file){
+  currentFile = file;
+  const ext = file.name.split('.').pop().toLowerCase();
+  fileIcon.textContent = ICONS[ext] || '📄';
+  fname.textContent = file.name;
+  fsize.textContent = fmtSize(file.size) + ' · .' + ext;
+  dropzone.style.display = 'none';
+  fileInfo.classList.add('active');
+  errorBox.classList.remove('active');
+  trace.innerHTML = '';
+  resetOutput();
+}
+
+function resetOutput(){
+  mdOutput.classList.remove('active');
+  statsBar.classList.remove('active');
+  emptyOutput.style.display = 'flex';
+  currentMarkdown = "";
+  aiPanel.style.display = 'none';
+}
+
+function clearFile(){
+  currentFile = null;
+  fileInput.value = '';
+  dropzone.style.display = 'flex';
+  fileInfo.classList.remove('active');
+  trace.innerHTML = '';
+  resetOutput();
+}
+
+dropzone.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', e => { if(e.target.files[0]) selectFile(e.target.files[0]); });
+
+['dragenter','dragover'].forEach(evt => dropzone.addEventListener(evt, e => {
+  e.preventDefault(); dropzone.classList.add('drag');
+}));
+['dragleave','drop'].forEach(evt => dropzone.addEventListener(evt, e => {
+  e.preventDefault(); dropzone.classList.remove('drag');
+}));
+dropzone.addEventListener('drop', e => {
+  const file = e.dataTransfer.files[0];
+  if(file) selectFile(file);
+});
+
+fremove.addEventListener('click', clearFile);
+
+function traceLine(text, state){
+  const div = document.createElement('div');
+  div.className = 'line ' + state;
+  div.innerHTML = `<span class="t">${text}</span>`;
+  trace.appendChild(div);
+  return div;
+}
+
+convertBtn.addEventListener('click', async () => {
+  if(!currentFile) return;
+  errorBox.classList.remove('active');
+  trace.innerHTML = '';
+  convertBtn.disabled = true;
+  convertBtn.textContent = '⏳ Converting...';
+
+  traceLine('uploading file to backend', 'ok');
+  await new Promise(r => setTimeout(r, 150));
+  const parseLine = traceLine('parsing with MarkItDown engine', 'pending');
+
+  try{
+    const formData = new FormData();
+    formData.append('file', currentFile);
+
+    const res = await fetch(`${API_URL}/convert`, { method:'POST', body: formData });
+    const data = await res.json();
+
+    if(!res.ok){
+      throw new Error(data.detail || 'Conversion failed');
+    }
+
+    parseLine.className = 'line ok';
+    traceLine('markdown ready', 'ok');
+
+    currentMarkdown = data.markdown;
+    mdOutput.textContent = currentMarkdown;
+    mdOutput.classList.add('active');
+    emptyOutput.style.display = 'none';
+    statsBar.classList.add('active');
+    statsText.textContent = `${data.word_count} words · ${data.char_count} chars`;
+
+    aiPanel.style.display = 'block';
+    resetAIPanel();
+
+  }catch(err){
+    parseLine.className = 'line err';
+    traceLine(err.message.includes('Failed to fetch') ? 'could not reach backend at ' + API_URL : err.message, 'err');
+    errorBox.textContent = err.message.includes('Failed to fetch')
+      ? `Backend-এ connect করা যায়নি। Terminal-এ গিয়ে backend চালু আছে কিনা check করো:\n\ncd backend && uvicorn main:app --reload --port 8000`
+      : 'Error: ' + err.message;
+    errorBox.classList.add('active');
+  }finally{
+    convertBtn.disabled = false;
+    convertBtn.textContent = '⚡ Convert to Markdown';
+  }
+});
+
+copyBtn.addEventListener('click', () => {
+  navigator.clipboard.writeText(currentMarkdown);
+  copyBtn.textContent = '✓ Copied';
+  setTimeout(() => copyBtn.textContent = '📋 Copy', 1500);
+});
+
+downloadBtn.addEventListener('click', () => {
+  const blob = new Blob([currentMarkdown], {type:'text/markdown'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const base = currentFile ? currentFile.name.replace(/\.[^/.]+$/, '') : 'output';
+  a.href = url;
+  a.download = base + '.md';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+/* ---------------- AI Study Tools (Level 3) ---------------- */
+const aiPanel      = document.getElementById('aiPanel');
+const aiTabs       = document.querySelectorAll('.ai-tab');
+const aiEmpty      = document.getElementById('aiEmpty');
+const aiResult     = document.getElementById('aiResult');
+const aiGenerateBtn= document.getElementById('aiGenerateBtn');
+const aiError      = document.getElementById('aiError');
+
+let activeMode = 'summary';
+const aiCache = {}; // mode -> result, so switching tabs doesn't re-call the API
+
+function resetAIPanel(){
+  activeMode = 'summary';
+  aiTabs.forEach(t => t.classList.toggle('active', t.dataset.mode === 'summary'));
+  aiEmpty.style.display = 'block';
+  aiResult.style.display = 'none';
+  aiResult.innerHTML = '';
+  aiError.classList.remove('active');
+  for(const k in aiCache) delete aiCache[k];
+}
+
+aiTabs.forEach(tab => {
+  tab.addEventListener('click', () => {
+    activeMode = tab.dataset.mode;
+    aiTabs.forEach(t => t.classList.toggle('active', t === tab));
+    aiError.classList.remove('active');
+    if(aiCache[activeMode]){
+      renderAIResult(activeMode, aiCache[activeMode]);
+    } else {
+      aiEmpty.style.display = 'block';
+      aiEmpty.textContent = 'এই tab-এর জন্য এখনও generate করা হয়নি — "Generate" চাপো।';
+      aiResult.style.display = 'none';
+    }
+  });
+});
+
+aiGenerateBtn.addEventListener('click', async () => {
+  if(!currentMarkdown) return;
+  aiError.classList.remove('active');
+  aiGenerateBtn.disabled = true;
+  aiGenerateBtn.textContent = '⏳ Generating...';
+  aiEmpty.style.display = 'block';
+  aiEmpty.textContent = 'AI কাজ করছে... একটু সময় লাগতে পারে।';
+  aiResult.style.display = 'none';
+
+  try{
+    const res = await fetch(`${API_URL}/ai-generate`, {
+      method:'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ markdown: currentMarkdown, mode: activeMode })
+    });
+    const data = await res.json();
+    if(!res.ok) throw new Error(data.detail || 'Generation failed');
+
+    aiCache[activeMode] = data;
+    renderAIResult(activeMode, data);
+
+  }catch(err){
+    aiEmpty.style.display = 'block';
+    aiEmpty.textContent = 'কিছু একটা সমস্যা হয়েছে।';
+    aiError.textContent = err.message.includes('Failed to fetch')
+      ? `Backend-এ connect করা যায়নি। ${API_URL} চালু আছে কিনা check করো।`
+      : err.message.includes('ANTHROPIC_API_KEY')
+        ? 'ANTHROPIC_API_KEY সেট করা নেই। backend/.env.example কে backend/.env বানিয়ে তোমার API key বসাও।'
+        : 'Error: ' + err.message;
+    aiError.classList.add('active');
+  }finally{
+    aiGenerateBtn.disabled = false;
+    aiGenerateBtn.textContent = '✨ Generate';
+  }
+});
+
+function esc(str){
+  const d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+
+function renderAIResult(mode, data){
+  aiEmpty.style.display = 'none';
+  aiResult.style.display = 'block';
+  aiResult.innerHTML = '';
+
+  if(mode === 'summary'){
+    aiResult.innerHTML = `<div class="ai-summary-text">${esc(data.summary || '')}</div>`;
+  }
+
+  else if(mode === 'questions'){
+    const items = (data.questions || []).map((q,i) =>
+      `<li><span class="num">${String(i+1).padStart(2,'0')}</span><span>${esc(q)}</span></li>`
+    ).join('');
+    aiResult.innerHTML = `<ul class="ai-list">${items}</ul>`;
+  }
+
+  else if(mode === 'flashcards'){
+    const cards = (data.flashcards || []).map((c,i) => `
+      <div class="flashcard" data-front="${esc(c.front)}" data-back="${esc(c.back)}" data-flipped="0">
+        <span class="tag">CARD ${i+1} · click to flip</span>
+        <div class="face">${esc(c.front)}</div>
+      </div>
+    `).join('');
+    aiResult.innerHTML = `<div class="flash-grid">${cards}</div>`;
+    aiResult.querySelectorAll('.flashcard').forEach(card => {
+      card.addEventListener('click', () => {
+        const flipped = card.dataset.flipped === '1';
+        card.dataset.flipped = flipped ? '0' : '1';
+        card.classList.toggle('flipped', !flipped);
+        card.querySelector('.face').textContent = flipped ? card.dataset.front : card.dataset.back;
+      });
+    });
+  }
+
+  else if(mode === 'mcq'){
+    const items = (data.mcqs || []).map((m, qi) => {
+      const opts = m.options.map((opt, oi) =>
+        `<div class="mcq-opt" data-qi="${qi}" data-oi="${oi}" data-correct="${m.answer_index}">${esc(opt)}</div>`
+      ).join('');
+      return `<div class="mcq-item"><div class="mcq-q">Q${qi+1}. ${esc(m.question)}</div>${opts}</div>`;
+    }).join('');
+    aiResult.innerHTML = items;
+    aiResult.querySelectorAll('.mcq-opt').forEach(opt => {
+      opt.addEventListener('click', () => {
+        const qi = opt.dataset.qi;
+        const correctIdx = parseInt(opt.dataset.correct);
+        const group = aiResult.querySelectorAll(`.mcq-opt[data-qi="${qi}"]`);
+        group.forEach(g => {
+          g.classList.remove('correct','wrong');
+          if(parseInt(g.dataset.oi) === correctIdx) g.classList.add('correct');
+        });
+        if(parseInt(opt.dataset.oi) !== correctIdx) opt.classList.add('wrong');
+      });
+    });
+  }
+
+  else if(mode === 'notes'){
+    aiResult.innerHTML = `<div class="ai-note-tag">📚 REVISION SHEET</div><div class="ai-notes-text">${esc(data.notes || '')}</div>`;
+  }
+}
+</script>
+</body>
+</html>
